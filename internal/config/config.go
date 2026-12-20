@@ -10,6 +10,7 @@ import (
 
 type Config struct {
 	DatabaseURL              string
+	ReadDatabaseURL          string
 	RpcURL                   string
 	RegistryContract         string
 	EscrowContract           string
@@ -30,6 +31,7 @@ type Config struct {
 func Load() (Config, error) {
 	c := Config{
 		DatabaseURL:      os.Getenv("DATABASE_URL"),
+		ReadDatabaseURL:  os.Getenv("READ_DATABASE_URL"),
 		RpcURL:           os.Getenv("SOROBAN_RPC_URL"),
 		RegistryContract: os.Getenv("REGISTRY_CONTRACT"),
 		EscrowContract:   os.Getenv("ESCROW_CONTRACT"),

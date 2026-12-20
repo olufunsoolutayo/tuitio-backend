@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"testing"
+	"time"
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
 )
@@ -112,6 +113,50 @@ func TestConnectWithPoolConfig(t *testing.T) {
 	_, err = st.Cursor(context.Background())
 	if err != nil {
 		t.Fatalf("cursor after pool-config connect: %v", err)
+	}
+}
+
+func TestReadReplicaRoutingAndPrimaryFallback(t *testing.T) {
+	st := newTestStore(t)
+	defer st.Close()
+
+	const dbURL = "postgres://tuitio:tuitio@localhost:9876/tuitio?sslmode=disable"
+	st.Close()
+	var err error
+	st, err = ConnectWithReadReplica(context.Background(), dbURL, dbURL)
+	if err != nil {
+		t.Fatalf("connect with read replica: %v", err)
+	}
+	defer st.Close()
+
+	ctx := context.Background()
+	institution := Institution{
+		Address: "GREADREPLICA", Payout: "GREADREPLICA", Name: "Replica test",
+		Country: "RW", Status: "verified", RegisteredAt: 1,
+	}
+	if err := st.ReconcileInstitution(ctx, institution); err != nil {
+		t.Fatalf("write institution: %v", err)
+	}
+	if _, err := st.Institution(ctx, institution.Address); err != nil {
+		t.Fatalf("read from replica: %v", err)
+	}
+	if got := st.readPool.Stat().AcquireCount(); got == 0 {
+		t.Fatal("read query did not acquire a connection from the replica pool")
+	}
+
+	st.readPool.Close()
+	st.readPool, err = newPool(ctx, "postgres://tuitio:tuitio@localhost:1/tuitio?sslmode=disable&connect_timeout=1")
+	if err != nil {
+		t.Fatalf("create unavailable replica pool: %v", err)
+	}
+	fallbackCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	got, err := st.Institution(fallbackCtx, institution.Address)
+	if err != nil {
+		t.Fatalf("fall back to primary: %v", err)
+	}
+	if got.Name != institution.Name {
+		t.Errorf("fallback read name = %q, want %q", got.Name, institution.Name)
 	}
 }
 

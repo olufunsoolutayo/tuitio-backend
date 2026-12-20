@@ -35,7 +35,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.ConnectWithRetry(ctx, cfg.DatabaseURL,
+	st, err := store.ConnectWithReadReplicaRetry(ctx, cfg.DatabaseURL, cfg.ReadDatabaseURL,
 		time.Duration(cfg.DBConnectMaxWaitSeconds)*time.Second,
 		store.PoolConfig{
 			MaxConns:            cfg.DBMaxConns,

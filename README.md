@@ -135,7 +135,10 @@ reconciliation ran.
 
 ## Configuration
 
-See [.env.example](.env.example): `DATABASE_URL`, `SOROBAN_RPC_URL`,
+See [.env.example](.env.example): `DATABASE_URL`, optional `READ_DATABASE_URL`
+(a Postgres read replica; API reads use it when available and fall back to the
+primary, while indexer writes and schema migrations always use `DATABASE_URL`),
+`SOROBAN_RPC_URL`,
 `REGISTRY_CONTRACT`, `ESCROW_CONTRACT`, `START_LEDGER` (0 = start at chain
 tip; set below the first tracked event to backfill), `POLL_SECONDS`, `PORT`,
 `CACHE_MAX_AGE` (seconds of `Cache-Control` on `/api/*` GET responses, which

@@ -144,6 +144,7 @@ func LogConfig(ctx context.Context, c config.Config) {
 		"host", c.Host,
 		"allowed_origins", len(c.AllowedOrigins),
 		"database_url_set", c.DatabaseURL != "",
+		"read_database_url_set", c.ReadDatabaseURL != "",
 		"db_max_conns", c.DBMaxConns,
 		"db_max_conn_lifetime_seconds", c.DBMaxConnLifetimeSeconds,
 		"log_level", levelVar.Level().String(),
