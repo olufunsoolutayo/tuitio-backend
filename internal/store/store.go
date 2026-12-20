@@ -305,7 +305,8 @@ CREATE TABLE IF NOT EXISTS activity (
     seen_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE activity ADD COLUMN IF NOT EXISTS event_xdr TEXT;
-CREATE INDEX IF NOT EXISTS activity_ledger_idx ON activity (ledger DESC);
+CREATE INDEX IF NOT EXISTS activity_ledger_seen_at_idx ON activity (ledger DESC, seen_at DESC);
+DROP INDEX IF EXISTS activity_ledger_idx;
 
 -- Covering indexes for the hot list queries: GrantsPage filters on sponsor,
 -- institution and status (singly or combined) and always orders by grant_id

@@ -177,6 +177,15 @@ same command against the deployment's actual Postgres tier before increasing
 the defaults; local embedded-Postgres results are not a substitute for the
 provider's connection limit and latency.
 
+Cursor list performance can be measured at 1K, 10K, 100K and 1M rows with
+`go test ./internal/store -run '^$' -bench '^BenchmarkCursorPaginationScale$' -benchmem -benchtime=100x`.
+The benchmark seeds institutions, grants and activity in bulk, then reports
+first-page timings for each list query and dataset size. These measurements
+are intended to compare trends on the same machine; they are not hard latency
+guarantees across different Postgres hosts. Pagination order and keyset
+predicates are backed by the institution/grant indexes above and the
+`(ledger DESC, seen_at DESC)` activity index.
+
 ## Deployment
 
 A Render blueprint is included ([render.yaml](render.yaml)): web service from
