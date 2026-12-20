@@ -40,6 +40,34 @@ var (
 		Help:    "API request latency in seconds, labelled by method and status code.",
 		Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1},
 	}, []string{"method", "code"})
+	dbPoolMaxConnections = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tuitio_db_pool_max_connections",
+		Help: "Maximum connections configured for each Postgres pool.",
+	}, []string{"pool"})
+	dbPoolAcquiredConnections = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tuitio_db_pool_acquired_connections",
+		Help: "Connections currently acquired from each Postgres pool.",
+	}, []string{"pool"})
+	dbPoolIdleConnections = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tuitio_db_pool_idle_connections",
+		Help: "Idle connections currently in each Postgres pool.",
+	}, []string{"pool"})
+	dbPoolTotalConnections = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tuitio_db_pool_total_connections",
+		Help: "Total connections currently in each Postgres pool.",
+	}, []string{"pool"})
+	dbPoolAvailableConnections = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tuitio_db_pool_available_connections",
+		Help: "Available capacity in each Postgres pool, including idle connections.",
+	}, []string{"pool"})
+	dbPoolEmptyAcquireCount = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tuitio_db_pool_empty_acquires",
+		Help: "Cumulative count of pool acquisitions that had to wait for a connection.",
+	}, []string{"pool"})
+	dbPoolAcquireDuration = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "tuitio_db_pool_acquire_wait_seconds",
+		Help: "Cumulative time spent waiting to acquire connections from each pool.",
+	}, []string{"pool"})
 )
 
 func init() {
@@ -49,7 +77,26 @@ func init() {
 		httpInFlight,
 		httpRequestsTotal,
 		httpRequestDuration,
+		dbPoolMaxConnections,
+		dbPoolAcquiredConnections,
+		dbPoolIdleConnections,
+		dbPoolTotalConnections,
+		dbPoolAvailableConnections,
+		dbPoolEmptyAcquireCount,
+		dbPoolAcquireDuration,
 	)
+}
+
+// RecordDatabasePool updates pool-pressure gauges from a pgxpool snapshot.
+func RecordDatabasePool(name string, max, acquired, idle, total, available int32, emptyAcquires int64, acquireDuration time.Duration) {
+	pool := prometheus.Labels{"pool": name}
+	dbPoolMaxConnections.With(pool).Set(float64(max))
+	dbPoolAcquiredConnections.With(pool).Set(float64(acquired))
+	dbPoolIdleConnections.With(pool).Set(float64(idle))
+	dbPoolTotalConnections.With(pool).Set(float64(total))
+	dbPoolAvailableConnections.With(pool).Set(float64(available))
+	dbPoolEmptyAcquireCount.With(pool).Set(float64(emptyAcquires))
+	dbPoolAcquireDuration.With(pool).Set(acquireDuration.Seconds())
 }
 
 // SetIndexerLag records how far the indexer is behind. A negative lag (the

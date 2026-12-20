@@ -27,7 +27,10 @@ type Config struct {
 	ReadinessMaxStaleSeconds int // how stale the indexer may be and still report ready
 	DBConnectMaxWaitSeconds  int // how long to retry the initial DB connection on boot
 	DBMaxConns               int32
+	DBMinIdleConns           int32
 	DBMaxConnLifetimeSeconds int
+	DBMaxConnIdleTimeSeconds int
+	DBReadyMinAvailableConns int32
 }
 
 // Load reads configuration and fails fast on anything missing or malformed.
@@ -123,11 +126,29 @@ func Load() (Config, error) {
 	}
 	c.DBMaxConns = int32(dbMaxConns)
 
+	dbMinIdleConns, err := strconv.Atoi(getenv("DB_MIN_IDLE_CONNS", "0"))
+	if err != nil || dbMinIdleConns < 0 || dbMinIdleConns > dbMaxConns {
+		return c, fmt.Errorf("DB_MIN_IDLE_CONNS must be between 0 and DB_MAX_CONNS")
+	}
+	c.DBMinIdleConns = int32(dbMinIdleConns)
+
 	dbMaxLife, err := strconv.Atoi(getenv("DB_MAX_CONN_LIFETIME_SECONDS", "3600"))
 	if err != nil || dbMaxLife < 0 {
 		return c, fmt.Errorf("DB_MAX_CONN_LIFETIME_SECONDS must be a non-negative integer")
 	}
 	c.DBMaxConnLifetimeSeconds = dbMaxLife
+
+	dbIdleTime, err := strconv.Atoi(getenv("DB_MAX_CONN_IDLE_TIME_SECONDS", "300"))
+	if err != nil || dbIdleTime < 0 {
+		return c, fmt.Errorf("DB_MAX_CONN_IDLE_TIME_SECONDS must be a non-negative integer")
+	}
+	c.DBMaxConnIdleTimeSeconds = dbIdleTime
+
+	minAvailable, err := strconv.Atoi(getenv("DB_READY_MIN_AVAILABLE_CONNS", "1"))
+	if err != nil || minAvailable < 0 {
+		return c, fmt.Errorf("DB_READY_MIN_AVAILABLE_CONNS must be a non-negative integer")
+	}
+	c.DBReadyMinAvailableConns = int32(minAvailable)
 
 	return c, nil
 }

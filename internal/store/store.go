@@ -21,7 +21,9 @@ import (
 // Postgres without a code change.
 type PoolConfig struct {
 	MaxConns            int32
+	MinIdleConns        int32
 	MaxConnLifetimeSecs int
+	MaxConnIdleTimeSecs int
 }
 
 type Store struct {
@@ -73,8 +75,14 @@ func newPool(ctx context.Context, databaseURL string, opts ...PoolConfig) (*pgxp
 		if opts[0].MaxConns > 0 {
 			cfg.MaxConns = opts[0].MaxConns
 		}
+		if opts[0].MinIdleConns > 0 {
+			cfg.MinIdleConns = opts[0].MinIdleConns
+		}
 		if opts[0].MaxConnLifetimeSecs > 0 {
 			cfg.MaxConnLifetime = time.Duration(opts[0].MaxConnLifetimeSecs) * time.Second
+		}
+		if opts[0].MaxConnIdleTimeSecs > 0 {
+			cfg.MaxConnIdleTime = time.Duration(opts[0].MaxConnIdleTimeSecs) * time.Second
 		}
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -150,6 +158,47 @@ func (s *Store) Close() {
 		s.readPool.Close()
 	}
 	s.pool.Close()
+}
+
+type ConnectionPoolStats struct {
+	MaxConns          int32
+	AcquiredConns     int32
+	IdleConns         int32
+	TotalConns        int32
+	AvailableConns    int32
+	EmptyAcquireCount int64
+	AcquireDuration   time.Duration
+}
+
+type DBPoolStats struct {
+	Primary     ConnectionPoolStats
+	ReadReplica *ConnectionPoolStats
+}
+
+// PoolStats snapshots connection pressure for readiness and metrics.
+func (s *Store) PoolStats() DBPoolStats {
+	stats := DBPoolStats{Primary: connectionPoolStats(s.pool.Stat())}
+	if s.readPool != nil {
+		replica := connectionPoolStats(s.readPool.Stat())
+		stats.ReadReplica = &replica
+	}
+	return stats
+}
+
+func connectionPoolStats(stat *pgxpool.Stat) ConnectionPoolStats {
+	available := stat.MaxConns() - stat.AcquiredConns() - stat.ConstructingConns()
+	if available < 0 {
+		available = 0
+	}
+	return ConnectionPoolStats{
+		MaxConns:          stat.MaxConns(),
+		AcquiredConns:     stat.AcquiredConns(),
+		IdleConns:         stat.IdleConns(),
+		TotalConns:        stat.TotalConns(),
+		AvailableConns:    available,
+		EmptyAcquireCount: stat.EmptyAcquireCount(),
+		AcquireDuration:   stat.AcquireDuration(),
+	}
 }
 
 // queryRead and queryRowRead use the read replica when possible, but preserve
@@ -850,6 +899,14 @@ func (s *Store) CachedStats(ctx context.Context, ttl time.Duration) (Stats, erro
 	s.statsAt = time.Now()
 	s.statsMu.Unlock()
 	return st, nil
+}
+
+// InvalidateStatsCache forces the next CachedStats call to refresh from the
+// read model after an indexed write.
+func (s *Store) InvalidateStatsCache() {
+	s.statsMu.Lock()
+	s.statsAt = time.Time{}
+	s.statsMu.Unlock()
 }
 
 // InstitutionStats returns per-institution totals joined from grants and

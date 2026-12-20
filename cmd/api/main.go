@@ -39,7 +39,9 @@ func main() {
 		time.Duration(cfg.DBConnectMaxWaitSeconds)*time.Second,
 		store.PoolConfig{
 			MaxConns:            cfg.DBMaxConns,
+			MinIdleConns:        cfg.DBMinIdleConns,
 			MaxConnLifetimeSecs: cfg.DBMaxConnLifetimeSeconds,
+			MaxConnIdleTimeSecs: cfg.DBMaxConnIdleTimeSeconds,
 		})
 	if err != nil {
 		slog.Default().Error("store connect failed", "error", err)
@@ -61,7 +63,8 @@ func main() {
 	ix.SetBroker(broker)
 	apiServer := api.New(st).WithResponseCache(cfg.APICacheTTL, cfg.APICacheRouteTTLs).
 		SetActivityBroker(broker).
-		WithReadinessMaxStale(time.Duration(cfg.ReadinessMaxStaleSeconds) * time.Second)
+		WithReadinessMaxStale(time.Duration(cfg.ReadinessMaxStaleSeconds) * time.Second).
+		WithDBPoolReadiness(cfg.DBReadyMinAvailableConns)
 	ix.SetCacheInvalidator(apiServer.CacheInvalidator())
 	// Simulation needs an existing account to name as the transaction source;
 	// it neither signs nor submits, so any funded address works.
