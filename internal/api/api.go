@@ -28,14 +28,42 @@ const defaultReadyMaxStale = 120 * time.Second
 const defaultStatsCacheTTL = 2 * time.Second
 
 type Server struct {
-	store         *store.Store
-	broker        *activity.Broker
-	readyMaxStale time.Duration
-	statsCacheTTL time.Duration
+	store          *store.Store
+	broker         *activity.Broker
+	readyMaxStale  time.Duration
+	statsCacheTTL  time.Duration
+	responseCache  *responseCache
+	apiCacheTTL    time.Duration
+	cacheRouteTTLs map[string]time.Duration
 }
 
 func New(st *store.Store) *Server {
-	return &Server{store: st, readyMaxStale: defaultReadyMaxStale, statsCacheTTL: defaultStatsCacheTTL}
+	return &Server{
+		store: st, readyMaxStale: defaultReadyMaxStale, statsCacheTTL: defaultStatsCacheTTL,
+		responseCache: newResponseCache(), apiCacheTTL: defaultResponseTTL,
+	}
+}
+
+// WithResponseCache configures in-memory response caching. Route overrides
+// accept exact paths or trailing-asterisk prefixes; a zero TTL bypasses cache.
+func (s *Server) WithResponseCache(defaultTTL time.Duration, routeTTLs map[string]time.Duration) *Server {
+	if defaultTTL >= 0 {
+		s.apiCacheTTL = defaultTTL
+	}
+	s.cacheRouteTTLs = make(map[string]time.Duration, len(routeTTLs))
+	for route, ttl := range routeTTLs {
+		s.cacheRouteTTLs[route] = ttl
+	}
+	return s
+}
+
+// CacheInvalidator returns the callback used by the indexer to evict response
+// entries when it commits changes to the corresponding read-model resources.
+func (s *Server) CacheInvalidator() func(...string) {
+	if s.responseCache == nil {
+		s.responseCache = newResponseCache()
+	}
+	return s.responseCache.invalidate
 }
 
 // WithStatsCacheTTL sets how long GET /api/stats may serve a cached aggregate

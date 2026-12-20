@@ -147,6 +147,8 @@ func LogConfig(ctx context.Context, c config.Config) {
 		"read_database_url_set", c.ReadDatabaseURL != "",
 		"db_max_conns", c.DBMaxConns,
 		"db_max_conn_lifetime_seconds", c.DBMaxConnLifetimeSeconds,
+		"api_cache_ttl", c.APICacheTTL.String(),
+		"api_cache_route_ttl_count", len(c.APICacheRouteTTLs),
 		"log_level", levelVar.Level().String(),
 	)
 }

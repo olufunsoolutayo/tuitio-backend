@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -21,6 +22,8 @@ type Config struct {
 	Host                     string
 	AllowedOrigins           []string
 	CacheMaxAge              int
+	APICacheTTL              time.Duration
+	APICacheRouteTTLs        map[string]time.Duration
 	ReadinessMaxStaleSeconds int // how stale the indexer may be and still report ready
 	DBConnectMaxWaitSeconds  int // how long to retry the initial DB connection on boot
 	DBMaxConns               int32
@@ -75,6 +78,17 @@ func Load() (Config, error) {
 	}
 	c.CacheMaxAge = cacheAge
 
+	apiCacheTTL, err := time.ParseDuration(getenv("API_CACHE_TTL", "2s"))
+	if err != nil || apiCacheTTL < 0 {
+		return c, fmt.Errorf("API_CACHE_TTL must be a non-negative duration")
+	}
+	c.APICacheTTL = apiCacheTTL
+
+	c.APICacheRouteTTLs, err = parseCacheRouteTTLs(os.Getenv("API_CACHE_ROUTE_TTLS"))
+	if err != nil {
+		return c, err
+	}
+
 	c.AllowedOrigins = allowedOrigins
 
 	recInt, err := strconv.Atoi(getenv("RECONCILE_INTERVAL", "0"))
@@ -116,6 +130,31 @@ func Load() (Config, error) {
 	c.DBMaxConnLifetimeSeconds = dbMaxLife
 
 	return c, nil
+}
+
+func parseCacheRouteTTLs(raw string) (map[string]time.Duration, error) {
+	ttls := make(map[string]time.Duration)
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		parts := strings.SplitN(entry, "=", 2)
+		if len(parts) != 2 {
+			return nil, fmt.Errorf("API_CACHE_ROUTE_TTLS entries must be /api/path=duration")
+		}
+		pattern := strings.TrimSpace(parts[0])
+		if !strings.HasPrefix(pattern, "/api/") || strings.ContainsAny(pattern, " ?") ||
+			(strings.Contains(pattern, "*") && !strings.HasSuffix(pattern, "*")) {
+			return nil, fmt.Errorf("invalid API_CACHE_ROUTE_TTLS path %q", pattern)
+		}
+		ttl, err := time.ParseDuration(strings.TrimSpace(parts[1]))
+		if err != nil || ttl < 0 {
+			return nil, fmt.Errorf("invalid API_CACHE_ROUTE_TTLS duration for %q", pattern)
+		}
+		ttls[pattern] = ttl
+	}
+	return ttls, nil
 }
 
 func getenv(key, fallback string) string {

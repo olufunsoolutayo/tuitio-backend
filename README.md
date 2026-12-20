@@ -141,9 +141,12 @@ primary, while indexer writes and schema migrations always use `DATABASE_URL`),
 `SOROBAN_RPC_URL`,
 `REGISTRY_CONTRACT`, `ESCROW_CONTRACT`, `START_LEDGER` (0 = start at chain
 tip; set below the first tracked event to backfill), `POLL_SECONDS`, `PORT`,
-`CACHE_MAX_AGE` (seconds of `Cache-Control` on `/api/*` GET responses, which
-also carry an `ETag` so conditional requests get `304`; `/healthz` and
-`/api/indexer` are always `no-store`), `READINESS_MAX_STALE_SECONDS` (how long
+`CACHE_MAX_AGE` (seconds of `Cache-Control` on `/api/*` GET responses),
+`API_CACHE_TTL` (default in-memory response lifetime, default `2s`) and
+`API_CACHE_ROUTE_TTLS` (comma-separated exact paths or trailing-`*` prefixes
+with duration overrides, such as `/api/grants*=5s,/api/stats=1s`). Cached
+responses report `X-Cache: HIT|MISS`; indexer writes evict relevant entries.
+`/healthz` and `/api/indexer` are always `no-store`. `READINESS_MAX_STALE_SECONDS` (how long
 the indexer may go without advancing before `/readyz` reports not-ready,
 default 120), `DB_CONNECT_MAX_WAIT_SECONDS` (how long to retry the initial
 database connection on boot before exiting, so a database that is still waking
