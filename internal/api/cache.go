@@ -152,7 +152,12 @@ func (m *cacheMiddleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		m.next.ServeHTTP(w, r)
 		return
-	case r.URL.Path == "/api/activity/stream":
+	case r.URL.Path == "/api/activity/stream" || r.URL.Path == "/api/subscriptions/stream":
+		// A Server-Sent Events response is open-ended and must reach the client
+		// incrementally. bodyRecorder buffers the whole body and never returns
+		// for a stream, and it does not forward Flush, so wrapping it here would
+		// hang the connection and send nothing. Pass the writer straight through
+		// and let the handler own its headers and flushing.
 		m.next.ServeHTTP(w, r)
 		return
 	case r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/api/"):
